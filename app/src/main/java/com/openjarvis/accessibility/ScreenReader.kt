@@ -14,7 +14,6 @@ class ScreenReader(private val serviceProvider: () -> JarvisAccessibilityService
         val rootNode = serviceProvider()?.rootInActiveWindow ?: return ""
         val builder = StringBuilder()
         extractTextRecursive(rootNode, builder)
-        rootNode.recycle()
         return builder.toString()
     }
 
@@ -34,7 +33,6 @@ class ScreenReader(private val serviceProvider: () -> JarvisAccessibilityService
         for (i in 0 until node.childCount) {
             node.getChild(i)?.let { child ->
                 extractTextRecursive(child, builder)
-                child.recycle()
             }
         }
     }
@@ -67,14 +65,13 @@ class ScreenReader(private val serviceProvider: () -> JarvisAccessibilityService
                     queue.add(child)
                 }
             }
-            current.recycle()
         }
         
         return null
     }
 
     fun findNodeByHint(hint: String): AccessibilityNodeInfo? {
-        val rootNode = service.rootInActiveWindow ?: return null
+        val rootNode = serviceProvider()?.rootInActiveWindow ?: return null
         val result = findHintRecursive(rootNode, hint)
         rootNode.recycle()
         return result
@@ -106,7 +103,7 @@ class ScreenReader(private val serviceProvider: () -> JarvisAccessibilityService
     }
 
     fun getFocusedNode(): AccessibilityNodeInfo? {
-        val rootNode = service.rootInActiveWindow ?: return null
+        val rootNode = serviceProvider()?.rootInActiveWindow ?: return null
         val focused = rootNode.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
         rootNode.recycle()
         return focused
