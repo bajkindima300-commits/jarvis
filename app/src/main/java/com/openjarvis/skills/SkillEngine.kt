@@ -39,17 +39,13 @@ class SkillEngine(private val context: Context) {
     }
     
     private fun copyBuiltinSkillsIfNeeded() {
-        val builtinDir = File(context.assets, "skills")
-        if (!builtinDir.exists()) return
-        
-        builtinDir.listFiles()?.forEach { assetFile ->
-            val destFile = File(skillsDir, assetFile.name)
+        val assetNames = context.assets.list("skills") ?: return
+        assetNames.forEach { assetName ->
+            val destFile = File(skillsDir, assetName)
             if (!destFile.exists()) {
                 try {
-                    context.assets.open("skills/${assetFile.name}").use { input ->
-                        destFile.outputStream().use { output ->
-                            input.copyTo(output)
-                        }
+                    context.assets.open("skills/$assetName").use { input ->
+                        destFile.outputStream().use { output -> input.copyTo(output) }
                     }
                 } catch (e: Exception) {
                     e.printStackTrace()
@@ -252,6 +248,6 @@ data class Skill(
     val actionTemplate: List<Action>,
     val successVerification: String,
     val tags: List<String>,
-    val usageCount: Int,
-    val successRate: Float
+    val usageCount: Int = 0,
+    val successRate: Float = 1.0f
 )
