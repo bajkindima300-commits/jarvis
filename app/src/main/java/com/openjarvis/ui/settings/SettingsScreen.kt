@@ -509,7 +509,8 @@ fun FloatingLabelTextField(
     isFocused: Boolean,
     isPassword: Boolean = false,
     visible: Boolean = true,
-    onTogglePassword: (() -> Unit)? = null
+    onTogglePassword: (() -> Unit)? = null,
+    showPassword: Boolean = false
 ) {
     val labelOffset by animateFloatAsState(
         targetValue = if (isFocused || value.isNotEmpty()) -20f else 0f,
