@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Divider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -93,7 +94,7 @@ fun FloatingOverlayWidget(
                     animationSpec = spring(stiffness = Spring.StiffnessMedium, dampingRatio = 0.8f)
                 ) + expandVertically(
                     animationSpec = spring(stiffness = 260f, dampingRatio = 0.8f)
-                ) + fadeIn(animationSpec = tween(150, delayMillis = 240))) togetherWith
+                ) + fadeIn(animationSpec = tween(150, delayMillis = 240))) with
                     (shrinkHorizontally() + shrinkVertically() + fadeOut(animationSpec = tween(100)))
             } else {
                 (shrinkHorizontally(
@@ -587,7 +588,7 @@ private fun InputRowWithVoice(
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowUp,
+                    imageVector = Icons.Default.KeyboardArrowUp,
                     contentDescription = "Send",
                     tint = Color.White,
                     modifier = Modifier.size(16.dp)
