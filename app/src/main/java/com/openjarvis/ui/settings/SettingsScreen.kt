@@ -108,8 +108,9 @@ fun SettingsScreen(
                     onValueChange = { apiKey = it },
                     label = "API Key",
                     isFocused = false,
-                    isPassword = !visible,
-                    onTogglePassword = { showPassword = !showPassword }
+                    isPassword = true,
+                    onTogglePassword = { showPassword = !showPassword },
+                    showPassword = showPassword
                 )
                 
                 FloatingLabelTextField(
@@ -770,7 +771,7 @@ private fun PermissionRow(
             }
             
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                imageVector = Icons.Default.KeyboardArrowRight,
                 contentDescription = null,
                 tint = VoidColor.Red
             )
