@@ -192,9 +192,7 @@ Analyze the user's prompt and extract:
 Respond ONLY with JSON matching Intent schema.
     """.trimIndent()
     
-    suspend fun analyze(prompt: String, adapter: UniversalAdapter): JSONObject = withContext(Dispatchers.IO)
-        val fullPrompt = "$systemPrompt\n\nUser prompt: $prompt"
-        
+    suspend fun analyze(prompt: String, adapter: UniversalAdapter): JSONObject = withContext(Dispatchers.IO) {
         val result = adapter.complete(systemPrompt, prompt)
         result.getOrNull()?.let { jsonStr ->
             try {
