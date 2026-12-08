@@ -50,6 +50,7 @@ class OnboardingActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OnboardingScreen(onComplete: () -> Unit) {
+    val coroutineScope = rememberCoroutineScope()
     var currentScreen by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
     
@@ -360,7 +361,7 @@ private fun TryItScreen(onBack: () -> Unit, onSuccess: () -> Unit) {
         Button(
             onClick = {
                 isRunning = true
-                lifecycleScope.launch {
+                coroutineScope.launch {
                     delay(2000)
                     isRunning = false
                     onSuccess()
