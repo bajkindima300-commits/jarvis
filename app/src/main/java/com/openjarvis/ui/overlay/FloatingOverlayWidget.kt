@@ -98,12 +98,12 @@ fun FloatingOverlayWidget(
                 ) + fadeIn(animationSpec = tween(150, delayMillis = 240))) with
                     (shrinkHorizontally() + shrinkVertically() + fadeOut(animationSpec = tween(100)))
             } else {
-                (shrinkHorizontally(
-                    animationSpec = spring(stiffness = Spring.StiffnessMedium, dampingRatio = 0.8f)
-                ) + shrinkVertically(
-                    animationSpec = spring(stiffness = Spring.StiffnessMedium, dampingRatio = 0.8f)
-                ) + fadeOut(animationSpec = tween(100))) with
-                    (expandHorizontally() + expandVertically() + fadeIn())
+                (expandHorizontally() + expandVertically() + fadeIn()) with
+                    (shrinkHorizontally(
+                        animationSpec = spring(stiffness = Spring.StiffnessMedium, dampingRatio = 0.8f)
+                    ) + shrinkVertically(
+                        animationSpec = spring(stiffness = Spring.StiffnessMedium, dampingRatio = 0.8f)
+                    ) + fadeOut(animationSpec = tween(100)))
             }
         },
         label = "overlay_expand"
