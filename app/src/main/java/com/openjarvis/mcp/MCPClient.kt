@@ -2,7 +2,7 @@ package com.openjarvis.mcp
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.MediaType
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody
 import org.json.JSONArray
@@ -17,7 +17,7 @@ class MCPClient(val server: MCPServer) {
 
     private var isConnected = false
     private var availableTools = emptyList<MCPTool>()
-    private val jsonMediaType = MediaType.parse("application/json")
+    private val jsonMediaType = "application/json".toMediaType()
 
     suspend fun connect(): Boolean = withContext(Dispatchers.IO) {
         try {
