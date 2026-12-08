@@ -82,6 +82,7 @@ class ScreenshotCapture(private val context: Context) {
                 screenWidth,
                 screenHeight,
                 screenDensity,
+                0,
                 surface,
                 null,
                 handler
