@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api-level: [31, 34]
+        api-level: [31, 34, 37]
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -40,13 +40,14 @@ jobs:
       - name: Run unit tests and assemble debug APK
         run: gradle --no-daemon testDebugUnitTest assembleDebug
 
-      - name: Run instrumentation tests on Android 14 emulator
+      - name: Run instrumentation tests on Android ${{ matrix.api-level }} emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api-level }}
           target: google_apis
           arch: x86_64
           profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -memory 4096
           emulator-boot-timeout: 600
           disable-animations: true
           script: gradle --no-daemon connectedDebugAndroidTest
