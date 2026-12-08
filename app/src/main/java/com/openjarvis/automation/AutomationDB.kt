@@ -22,7 +22,7 @@ data class AutomationEntity(
     val runCount: Int = 0
 )
 
-private fun AutomationEntity.toAutomation(): AutomationManager.Automation {
+internal fun AutomationEntity.toAutomation(): AutomationManager.Automation {
     val schedule = when (scheduleType) {
         "daily" -> AutomationManager.AutomationSchedule.Daily(scheduleHour, scheduleMinute)
         "weekly" -> AutomationManager.AutomationSchedule.Weekly(scheduleDayOfWeek, scheduleHour, scheduleMinute)
