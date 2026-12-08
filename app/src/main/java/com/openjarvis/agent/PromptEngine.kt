@@ -15,12 +15,13 @@ class PromptEngine(private val context: Context) {
     private val graphifyRepo = GraphifyRepository(context)
     private val skillsEngine = SkillEngine(context)
     private val taskRouter = TaskRouter(context)
+    private val adapter = UniversalAdapter(context)
     private val conversationContext = ConversationContext()
     
     suspend fun analyzeIntent(prompt: String): Intent = withContext(Dispatchers.IO) {
         val resolvedPrompt = conversationContext.resolveReferences(prompt)
         
-        val intentJson = IntentAnalyzer.analyze(resolvedPrompt)
+        val intentJson = IntentAnalyzer.analyze(resolvedPrompt, adapter)
         
         parseIntentFromJson(resolvedPrompt, intentJson)
     }
@@ -191,8 +192,7 @@ Analyze the user's prompt and extract:
 Respond ONLY with JSON matching Intent schema.
     """.trimIndent()
     
-    suspend fun analyze(prompt: String): JSONObject = withContext(Dispatchers.IO) {
-        val adapter = UniversalAdapter.getModelManager(context)
+    suspend fun analyze(prompt: String, adapter: UniversalAdapter): JSONObject = withContext(Dispatchers.IO)
         val fullPrompt = "$systemPrompt\n\nUser prompt: $prompt"
         
         val result = adapter.complete(systemPrompt, prompt)
