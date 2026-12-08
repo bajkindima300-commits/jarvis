@@ -48,6 +48,7 @@ import com.openjarvis.voice.VoiceManager
 import com.openjarvis.voice.VoiceManager.VoiceState
 import kotlinx.coroutines.delay
 
+@OptIn(ExperimentalAnimationApi::class)
 @Composable
 fun FloatingOverlayWidget(
     agentState: AgentState,
@@ -101,7 +102,7 @@ fun FloatingOverlayWidget(
                     animationSpec = spring(stiffness = Spring.StiffnessMedium, dampingRatio = 0.8f)
                 ) + shrinkVertically(
                     animationSpec = spring(stiffness = Spring.StiffnessMedium, dampingRatio = 0.8f)
-                ) + fadeOut(animationSpec = tween(100))) togetherWith
+                ) + fadeOut(animationSpec = tween(100))) with
                     (expandHorizontally() + expandVertically() + fadeIn())
             }
         },
