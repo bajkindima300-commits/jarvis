@@ -17,7 +17,16 @@ class AndroidTTSEngine(private val context: Context) {
         tts = TextToSpeech(context) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 isReady = true
-                tts?.language = Locale.US
+                val preferredLocale = Locale.getDefault()
+                val russianFallback = Locale("ru", "RU")
+                val preferredAvailability = tts?.isLanguageAvailable(preferredLocale) ?: TextToSpeech.LANG_NOT_SUPPORTED
+                val russianAvailability = tts?.isLanguageAvailable(russianFallback) ?: TextToSpeech.LANG_NOT_SUPPORTED
+                val selectedLocale = when {
+                    preferredAvailability >= TextToSpeech.LANG_AVAILABLE -> preferredLocale
+                    russianAvailability >= TextToSpeech.LANG_AVAILABLE -> russianFallback
+                    else -> Locale.getDefault()
+                }
+                tts?.language = selectedLocale
                 tts?.setSpeechRate(speechRate)
                 tts?.setPitch(pitch)
                 
