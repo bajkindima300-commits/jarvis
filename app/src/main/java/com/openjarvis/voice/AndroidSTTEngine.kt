@@ -42,6 +42,10 @@ class AndroidSTTEngine(private val context: Context) : STTEngine {
 
     init {
         mainHandler.post {
+            if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+                currentErrorCallback?.invoke("Speech recognition is not available on this device")
+                return@post
+            }
             recognizer = SpeechRecognizer.createSpeechRecognizer(context)
             recognizer?.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
@@ -116,13 +120,20 @@ class AndroidSTTEngine(private val context: Context) : STTEngine {
 
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+            // Best-effort offline preference; the installed recognition service may still require network.
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, SILENCE_TIMEOUT_MS)
         }
 
-        recognizer?.startListening(intent)
+        val activeRecognizer = recognizer
+        if (activeRecognizer == null) {
+            currentErrorCallback?.invoke("Speech recognizer is still initializing or unavailable")
+            return
+        }
+        activeRecognizer.startListening(intent)
     }
 
     private fun stopListeningEarly() {
