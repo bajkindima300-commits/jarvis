@@ -38,7 +38,20 @@ jobs:
           gradle-version: "8.5"
 
       - name: Run unit tests and assemble debug APK
-        run: gradle --no-daemon testDebugUnitTest assembleDebug
+        shell: bash
+        run: |
+          set +e
+          for attempt in 1 2 3; do
+            echo "Build attempt ${attempt}/3"
+            gradle --no-daemon --stacktrace testDebugUnitTest assembleDebug
+            result=$?
+            if [ "$result" -eq 0 ]; then exit 0; fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Build failed (exit ${result}); retrying once dependencies/network may have recovered..."
+              sleep $((attempt * 15))
+            fi
+          done
+          exit "$result"
 
       - name: Run instrumentation tests on Android ${{ matrix.api-level }} emulator
         uses: reactivecircus/android-emulator-runner@v2
