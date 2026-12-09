@@ -51,13 +51,17 @@ jobs:
           emulator-boot-timeout: 600
           disable-animations: true
           script: |
+            mkdir -p app/build/outputs/qa-diagnostics
             set +e
-            gradle --no-daemon connectedDebugAndroidTest
-            test_exit=$?
-            mkdir -p app/build/qa-diagnostics
-            adb devices -l > app/build/qa-diagnostics/adb-devices.txt 2>&1 || true
-            adb logcat -d -v threadtime > app/build/qa-diagnostics/logcat.txt 2>&1 || true
-            find app/build -type f -print > app/build/qa-diagnostics/generated-files.txt 2>/dev/null || true
+            gradle --no-daemon --stacktrace connectedDebugAndroidTest 2>&1 | tee app/build/outputs/qa-diagnostics/instrumentation-gradle.log
+            test_exit=${PIPESTATUS[0]}
+            adb devices -l > app/build/outputs/qa-diagnostics/adb-devices.txt 2>&1 || true
+            adb logcat -d -v threadtime > app/build/outputs/qa-diagnostics/logcat.txt 2>&1 || true
+            echo "===== INSTRUMENTATION GRADLE LOG TAIL ====="
+            tail -n 250 app/build/outputs/qa-diagnostics/instrumentation-gradle.log || true
+            echo "===== ANDROID FATAL/ERROR LOGS ====="
+            grep -E "FATAL EXCEPTION|AndroidRuntime|Process:|INSTALL_FAILED|INSTRUMENTATION|am_crash|Exception" app/build/outputs/qa-diagnostics/logcat.txt | tail -n 250 || true
+            find app/build -type f -print > app/build/outputs/qa-diagnostics/generated-files.txt 2>/dev/null || true
             exit $test_exit
 
       - name: Upload APK, test reports and emulator logs
@@ -69,6 +73,6 @@ jobs:
             app/build/outputs/
             app/build/reports/
             app/build/test-results/
-            app/build/qa-diagnostics/
+            app/build/outputs/qa-diagnostics/
           if-no-files-found: warn
           retention-days: 14
