@@ -50,15 +50,15 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -memory 4096
           emulator-boot-timeout: 600
           disable-animations: true
-          script: gradle --no-daemon connectedDebugAndroidTest
-
-      - name: Capture emulator diagnostics
-        if: always()
-        run: |
-          mkdir -p app/build/qa-diagnostics
-          adb devices -l > app/build/qa-diagnostics/adb-devices.txt 2>&1 || true
-          adb logcat -d -v threadtime > app/build/qa-diagnostics/logcat.txt 2>&1 || true
-          find app/build/outputs app/build/reports app/build/test-results app/build/outputs/androidTest-results -maxdepth 5 -type f -print > app/build/qa-diagnostics/generated-files.txt 2>/dev/null || true
+          script: |
+            set +e
+            gradle --no-daemon connectedDebugAndroidTest
+            test_exit=$?
+            mkdir -p app/build/qa-diagnostics
+            adb devices -l > app/build/qa-diagnostics/adb-devices.txt 2>&1 || true
+            adb logcat -d -v threadtime > app/build/qa-diagnostics/logcat.txt 2>&1 || true
+            find app/build -type f -print > app/build/qa-diagnostics/generated-files.txt 2>/dev/null || true
+            exit $test_exit
 
       - name: Upload APK, test reports and emulator logs
         if: always()
@@ -66,11 +66,9 @@ jobs:
         with:
           name: jarvis-qa-results-api-${{ matrix.api-level }}
           path: |
-            app/build/outputs/apk/debug/*.apk
-            app/build/reports/tests/
+            app/build/outputs/
+            app/build/reports/
             app/build/test-results/
-            app/build/reports/androidTests/
-            app/build/outputs/androidTest-results/
             app/build/qa-diagnostics/
           if-no-files-found: warn
           retention-days: 14
