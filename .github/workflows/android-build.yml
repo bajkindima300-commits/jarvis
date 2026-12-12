@@ -14,14 +14,10 @@ permissions:
   contents: read
 
 jobs:
-  build-and-emulator-qa:
-    name: Build, unit tests and Android emulator QA
+  build:
+    name: Build the universal APK once
     runs-on: ubuntu-latest
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        api-level: [31, 34, 37]
+    timeout-minutes: 45
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -37,21 +33,65 @@ jobs:
         with:
           gradle-version: "8.5"
 
-      - name: Run unit tests and assemble debug APK
+      - name: Run unit tests and assemble app plus instrumentation APKs
         shell: bash
         run: |
-          set +e
+          set -euo pipefail
           for attempt in 1 2 3; do
             echo "Build attempt ${attempt}/3"
-            gradle --no-daemon --stacktrace testDebugUnitTest assembleDebug
-            result=$?
-            if [ "$result" -eq 0 ]; then exit 0; fi
-            if [ "$attempt" -lt 3 ]; then
-              echo "Build failed (exit ${result}); retrying once dependencies/network may have recovered..."
+            if gradle --no-daemon --stacktrace testDebugUnitTest assembleDebug assembleDebugAndroidTest; then
+              exit 0
+            fi
+            if [ "${attempt}" -lt 3 ]; then
+              echo "Build failed; retrying after dependency/network recovery delay."
               sleep $((attempt * 15))
             fi
           done
-          exit "$result"
+          exit 1
+
+      - name: Verify and stage the single universal APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p universal-apk
+          test -s app/build/outputs/apk/debug/app-debug.apk
+          test -s app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          cp app/build/outputs/apk/debug/app-debug.apk universal-apk/jarvis-universal-debug.apk
+          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk universal-apk/jarvis-instrumentation.apk
+          sha256sum universal-apk/*.apk | tee universal-apk/SHA256SUMS
+
+      - name: Upload the exact APKs used by every emulator
+        uses: actions/upload-artifact@v4
+        with:
+          name: jarvis-universal-apk
+          path: universal-apk/
+          retention-days: 14
+
+  emulator-qa:
+    name: Install same APK and test on Android ${{ matrix.api-level }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        # API 37 is not published in the hosted runner SDK image yet.
+        # API 35 is the newest available stable emulator target in this matrix.
+        api-level: [31, 34, 35]
+    steps:
+      - name: Download the one universal APK
+        uses: actions/download-artifact@v4
+        with:
+          name: jarvis-universal-apk
+          path: universal-apk
+
+      - name: Verify APK integrity
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd universal-apk
+          sha256sum --check SHA256SUMS
 
       - name: Run instrumentation tests on Android ${{ matrix.api-level }} emulator
         uses: reactivecircus/android-emulator-runner@v2
@@ -60,32 +100,38 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_2
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -memory 4096
-          emulator-boot-timeout: 600
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -wipe-data -memory 2048 -cores 2
+          emulator-boot-timeout: 900
           disable-animations: true
           script: |
-            mkdir -p app/build/outputs/qa-diagnostics
-            set +e
-            gradle --no-daemon --stacktrace connectedDebugAndroidTest 2>&1 | tee app/build/outputs/qa-diagnostics/instrumentation-gradle.log
-            test_exit=${PIPESTATUS[0]}
-            adb devices -l > app/build/outputs/qa-diagnostics/adb-devices.txt 2>&1 || true
-            adb logcat -d -v threadtime > app/build/outputs/qa-diagnostics/logcat.txt 2>&1 || true
-            echo "===== INSTRUMENTATION GRADLE LOG TAIL ====="
-            tail -n 250 app/build/outputs/qa-diagnostics/instrumentation-gradle.log || true
-            echo "===== ANDROID FATAL/ERROR LOGS ====="
-            grep -E "FATAL EXCEPTION|AndroidRuntime|Process:|INSTALL_FAILED|INSTRUMENTATION|am_crash|Exception" app/build/outputs/qa-diagnostics/logcat.txt | tail -n 250 || true
-            find app/build -type f -print > app/build/outputs/qa-diagnostics/generated-files.txt 2>/dev/null || true
-            exit $test_exit
+            set -euo pipefail
+            mkdir -p qa-diagnostics
+            adb devices -l | tee qa-diagnostics/adb-devices.txt
+            adb wait-for-device
+            for attempt in $(seq 1 90); do
+              booted=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
+              if [ "$booted" = "1" ]; then break; fi
+              sleep 5
+            done
+            test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
 
-      - name: Upload APK, test reports and emulator logs
+            adb install -r universal-apk/jarvis-universal-debug.apk
+            adb install -r universal-apk/jarvis-instrumentation.apk
+
+            test_package=$(aapt dump badging universal-apk/jarvis-instrumentation.apk | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
+            runner=$(aapt dump badging universal-apk/jarvis-instrumentation.apk | sed -n "s/^instrumentation: name='\([^']*\)'.*/\1/p")
+            test -n "$test_package"
+            test -n "$runner"
+            adb shell am instrument -w -r "$test_package/$runner" 2>&1 | tee qa-diagnostics/instrumentation.log
+
+            adb logcat -d -v threadtime > qa-diagnostics/logcat.txt
+            grep -E "FATAL EXCEPTION|AndroidRuntime|Process:|am_crash" qa-diagnostics/logcat.txt | tail -n 100 || true
+
+      - name: Upload emulator diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: jarvis-qa-results-api-${{ matrix.api-level }}
-          path: |
-            app/build/outputs/
-            app/build/reports/
-            app/build/test-results/
-            app/build/outputs/qa-diagnostics/
+          name: jarvis-emulator-qa-api-${{ matrix.api-level }}
+          path: qa-diagnostics/
           if-no-files-found: warn
           retention-days: 14
