@@ -18,11 +18,8 @@ object HttpClient {
             .writeTimeout(10, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .addInterceptor(HttpLoggingInterceptor().apply {
-                level = if (com.openjarvis.BuildConfig.DEBUG) {
-                    HttpLoggingInterceptor.Level.BASIC
-                } else {
-                    HttpLoggingInterceptor.Level.NONE
-                }
+                // Never log request URLs: some providers put API keys in query parameters.
+                level = HttpLoggingInterceptor.Level.NONE
             })
             .build()
     }
