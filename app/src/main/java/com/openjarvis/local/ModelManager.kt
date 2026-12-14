@@ -2,151 +2,199 @@ package com.openjarvis.local
 
 import android.app.ActivityManager
 import android.content.Context
-import kotlinx.coroutines.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import java.io.File
-import java.io.RandomAccessFile
+import java.io.FileOutputStream
+import java.util.concurrent.TimeUnit
 
 class ModelManager(private val context: Context) {
-    
+
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-    private var unloadJob: Job? = null
-    private var downloadJob: Job? = null
-    
+    private var unloadJob: kotlinx.coroutines.Job? = null
+    private val downloadMutex = Mutex()
+    private val httpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(30, TimeUnit.SECONDS)
+            .readTimeout(0, TimeUnit.MILLISECONDS)
+            .callTimeout(0, TimeUnit.MILLISECONDS)
+            .retryOnConnectionFailure(true)
+            .build()
+    }
+
     private val _state = MutableStateFlow<ModelState>(ModelState.Unloaded)
     val state: StateFlow<ModelState> = _state
-    
+
     private val modelDir: File
         get() = File(context.filesDir, "models").also { it.mkdirs() }
-    
-    fun getModelPath(tier: ModelTier): String {
-        return File(modelDir, tier.fileName).absolutePath
-    }
-    
+
+    fun getModelPath(tier: ModelTier): String =
+        File(modelDir, tier.fileName).absolutePath
+
     fun isModelDownloaded(tier: ModelTier): Boolean {
         val file = File(modelDir, tier.fileName)
-        return file.exists() && file.length() >= tier.minSize
+        return file.isFile && file.length() >= tier.minSize
     }
-    
-    fun getDownloadedTier(): ModelTier? {
-        return ModelTier.entries.find { isModelDownloaded(it) }
-    }
-    
+
+    fun getDownloadedTier(): ModelTier? =
+        ModelTier.entries.firstOrNull { isModelDownloaded(it) }
+
     fun canLoadModel(tier: ModelTier): Boolean {
         if (!isModelDownloaded(tier)) return false
-        
         val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val memInfo = ActivityManager.MemoryInfo()
         activityManager.getMemoryInfo(memInfo)
-        
         val availableMB = memInfo.availMem / (1024 * 1024)
-        val requiredMB = tier.ramRequiredMB
-        
-        return availableMB > (requiredMB + 500)
+        return availableMB > tier.ramRequiredMB + 500
     }
-    
+
+    /**
+     * A model file being present does not mean that inference is available.
+     * This build does not bundle or start a llama.cpp runtime, so never report
+     * a model as Loaded when no inference engine has actually loaded it.
+     */
     suspend fun loadModel(tier: ModelTier): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            if (!canLoadModel(tier)) {
-                throw Exception("Not enough RAM. Need ${tier.ramRequiredMB}MB free.")
-            }
-            
-            _state.value = ModelState.Loading(tier)
-            
-            resetUnloadTimer()
-            
-            _state.value = ModelState.Loaded(tier)
+        if (!isModelDownloaded(tier)) {
+            return@withContext Result.failure(IllegalStateException("Model file is not downloaded"))
         }
+        if (!canLoadModel(tier)) {
+            return@withContext Result.failure(
+                IllegalStateException("Not enough available RAM. Need about ${tier.ramRequiredMB} MB.")
+            )
+        }
+        Result.failure(
+            IllegalStateException("Local inference runtime is not included in this build. The model file cannot be run yet.")
+        )
     }
-    
+
     fun unloadModel() {
         unloadJob?.cancel()
-        
-        scope.launch {
-            _state.value = ModelState.Unloading
-            
-            delay(500)
-            
-            _state.value = ModelState.Unloaded
+        scope.coroutineContext[kotlinx.coroutines.Job]?.let { parent ->
+            unloadJob = kotlinx.coroutines.CoroutineScope(Dispatchers.IO + parent).launch {
+                _state.value = ModelState.Unloading
+                delay(250)
+                _state.value = ModelState.Unloaded
+            }
         }
     }
-    
+
     private fun resetUnloadTimer() {
         unloadJob?.cancel()
         unloadJob = scope.launch {
             delay(UNLOAD_TIMEOUT_MS)
-            unloadModel()
+            _state.value = ModelState.Unloaded
         }
     }
-    
+
     suspend fun downloadModel(
         tier: ModelTier,
         onProgress: (Float) -> Unit
     ): Result<Long> = withContext(Dispatchers.IO) {
-        runCatching {
-            if (downloadJob?.isActive == true) {
-                throw Exception("Download already in progress")
+        if (!downloadMutex.tryLock()) {
+            return@withContext Result.failure(IllegalStateException("Another model download is already running"))
+        }
+
+        try {
+            val destination = File(modelDir, tier.fileName)
+            val partial = File(modelDir, "${tier.fileName}.part")
+            if (isModelDownloaded(tier)) {
+                _state.value = ModelState.Downloaded(tier)
+                return@withContext Result.success(destination.length())
             }
-            
+
             _state.value = ModelState.Downloading(tier, 0f)
-            
-            val file = File(modelDir, tier.fileName)
-            val existingSize = if (file.exists()) file.length() else 0L
-            
-            val request = okhttp3.Request.Builder()
+            val existingSize = if (partial.isFile) partial.length() else 0L
+            val request = Request.Builder()
                 .url(tier.downloadUrl)
-                .apply {
-                    if (existingSize > 0) {
-                        addHeader("Range", "bytes=$existingSize-")
-                    }
-                }
+                .apply { if (existingSize > 0L) header("Range", "bytes=$existingSize-") }
+                .header("Accept-Encoding", "identity")
                 .build()
-            
-            val client = okhttp3.OkHttpClient()
-            val response = client.newCall(request).execute()
-            
-            if (!response.isSuccessful && response.code != 206 && response.code != 200) {
-                throw Exception("Download failed: HTTP ${response.code}")
-            }
-            
-            val totalSize = response.header("Content-Length")?.toLongOrNull()?.let { existingSize + it } 
-                ?: tier.minSize
-            val body = response.body ?: throw Exception("Empty response")
-            
-            body.byteStream().use { input ->
-                file.outputStream().let { output ->
-                    if (existingSize > 0) {
-                        output.channel.position(existingSize)
+
+            httpClient.newCall(request).execute().use { response ->
+                val append: Boolean
+                when {
+                    response.code == 206 && existingSize > 0L -> append = true
+                    response.code == 200 -> {
+                        append = false
+                        if (partial.exists()) partial.delete()
                     }
-                    
-                    val buffer = ByteArray(8192)
-                    var downloaded = existingSize
-                    var lastProgress = 0f
-                    
-                    while (true) {
-                        val bytes = input.read(buffer)
-                        if (bytes <= 0) break
-                        
-                        output.write(buffer, 0, bytes)
-                        downloaded += bytes
-                        
-                        val progress = downloaded.toFloat() / totalSize
-                        if (progress - lastProgress > 0.01f) {
-                            _state.value = ModelState.Downloading(tier, progress)
-                            onProgress(progress)
-                            lastProgress = progress
+                    response.code == 206 && existingSize == 0L -> append = false
+                    else -> throw IllegalStateException("Model download failed: HTTP ${response.code}")
+                }
+
+                val body = response.body ?: throw IllegalStateException("Server returned an empty response")
+                val contentLength = body.contentLength()
+                val contentRangeTotal = response.header("Content-Range")
+                    ?.substringAfterLast("/")
+                    ?.toLongOrNull()
+                val expectedTotal = contentRangeTotal
+                    ?: if (contentLength >= 0L) contentLength + if (append) existingSize else 0L
+                    else tier.minSize.toLong()
+
+                body.byteStream().use { input ->
+                    FileOutputStream(partial, append).use { output ->
+                        val buffer = ByteArray(DEFAULT_BUFFER_SIZE * 8)
+                        var downloaded = if (append) existingSize else 0L
+                        var lastReported = -1
+                        while (true) {
+                            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            if (count == 0) continue
+                            output.write(buffer, 0, count)
+                            downloaded += count
+                            if (expectedTotal > 0L) {
+                                val progress = (downloaded.toDouble() / expectedTotal).coerceIn(0.0, 1.0).toFloat()
+                                val percent = (progress * 100).toInt()
+                                if (percent != lastReported) {
+                                    _state.value = ModelState.Downloading(tier, progress)
+                                    onProgress(progress)
+                                    lastReported = percent
+                                }
+                            }
                         }
+                        output.fd.sync()
                     }
                 }
             }
-            
+
+            if (partial.length() < tier.minSize) {
+                throw IllegalStateException(
+                    "Downloaded file is incomplete: ${partial.length()} bytes; expected at least ${tier.minSize}"
+                )
+            }
+            if (destination.exists() && !destination.delete()) {
+                throw IllegalStateException("Could not replace the previous model file")
+            }
+            if (!partial.renameTo(destination)) {
+                throw IllegalStateException("Could not finalize the downloaded model file")
+            }
+
             _state.value = ModelState.Downloaded(tier)
-            
-            totalSize
+            onProgress(1f)
+            Result.success(destination.length())
+        } catch (cancelled: CancellationException) {
+            _state.value = ModelState.Unloaded
+            throw cancelled
+        } catch (error: Exception) {
+            _state.value = ModelState.Unloaded
+            Result.failure(error)
+        } finally {
+            downloadMutex.unlock()
         }
     }
-    
+
     enum class ModelTier(
         val displayName: String,
         val fileName: String,
@@ -179,14 +227,13 @@ class ModelManager(private val context: Context) {
             3500,
             "Powerful, 4.8GB, complex reasoning"
         );
-        
+
         companion object {
-            fun fromName(name: String): ModelTier? {
-                return entries.find { it.displayName.equals(name, ignoreCase = true) }
-            }
+            fun fromName(name: String): ModelTier? =
+                entries.find { it.displayName.equals(name, ignoreCase = true) }
         }
     }
-    
+
     sealed class ModelState {
         object Unloaded : ModelState()
         data class Loading(val tier: ModelTier) : ModelState()
@@ -195,7 +242,7 @@ class ModelManager(private val context: Context) {
         data class Downloading(val tier: ModelTier, val progress: Float) : ModelState()
         data class Downloaded(val tier: ModelTier) : ModelState()
     }
-    
+
     companion object {
         private const val UNLOAD_TIMEOUT_MS = 5 * 60 * 1000L
     }
