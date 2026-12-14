@@ -68,7 +68,7 @@ class OverlayService : LifecycleService() {
         return START_STICKY
     }
 
-    override fun onBind(intent: Intent?): IBinder? = super.onBind(intent)
+    override fun onBind(intent: Intent): IBinder? = super.onBind(intent)
 
     private suspend fun showOverlay() {
         if (overlayView != null) return
