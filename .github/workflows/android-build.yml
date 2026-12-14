@@ -58,7 +58,7 @@ jobs:
           test -s app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           cp app/build/outputs/apk/debug/app-debug.apk universal-apk/jarvis-universal-debug.apk
           cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk universal-apk/jarvis-instrumentation.apk
-          sha256sum universal-apk/*.apk | tee universal-apk/SHA256SUMS
+          (cd universal-apk && sha256sum *.apk > SHA256SUMS)
 
       - name: Upload the exact APKs used by every emulator
         uses: actions/upload-artifact@v4
