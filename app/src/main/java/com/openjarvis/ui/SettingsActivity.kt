@@ -13,11 +13,13 @@ import androidx.security.crypto.MasterKey
 import com.openjarvis.R
 import com.openjarvis.ui.settings.SettingsScreen
 import com.openjarvis.ui.theme.OpenJarvisTheme
+import com.openjarvis.voice.VoiceManager
 
 class SettingsActivity : ComponentActivity() {
     
     private lateinit var masterKey: MasterKey
     private lateinit var prefs: android.content.SharedPreferences
+    private lateinit var voiceManager: VoiceManager
     
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -29,6 +31,8 @@ class SettingsActivity : ComponentActivity() {
             .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
             .build()
         
+        voiceManager = VoiceManager(this)
+
         prefs = EncryptedSharedPreferences.create(
             this,
             "jarvis_encrypted_prefs",
@@ -48,12 +52,19 @@ class SettingsActivity : ComponentActivity() {
                     initialBaseUrl = prefs.getString("provider_base_url", "") ?: "",
                     initialApiKey = prefs.getString("provider_api_key", "") ?: "",
                     initialModel = prefs.getString("provider_model", "llama-3.1-70b-versatile") ?: "llama-3.1-70b-versatile",
+                    voiceManager = voiceManager,
                     modifier = Modifier.fillMaxSize()
                 )
             }
         }
     }
     
+    
+    override fun onDestroy() {
+        voiceManager.release()
+        super.onDestroy()
+    }
+
     private fun saveProviderSettings(name: String, baseUrl: String, apiKey: String, model: String) {
         prefs.edit().apply {
             putString("provider_name", name)
