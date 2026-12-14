@@ -136,42 +136,32 @@ fun executeTask(cleanCommand: String) {
                         val latency = System.currentTimeMillis() - startTime
                         
                         val validation = LLMResponseValidator.validate(rawJson)
-                        val rawForParsing = if (!validation.isValid && validation.errors.isNotEmpty()) {
-                            _state.value = AgentState.Error("Invalid response: ${validation.errors.first()}")
+                        if (!validation.isValid) {
+                            val reason = validation.errors.firstOrNull() ?: "No executable actions returned"
+                            _state.value = AgentState.Error("Invalid AI action plan: $reason")
                             graphifyRepo.logTask(cleanCommand, "failed: validation error", "", 0)
                             return@fold
-                        } else {
-                            rawJson
                         }
-                        
-                        val actions = ActionJsonParser.parse(rawForParsing)
-                            ?: run {
-                                val retry = universalAdapter.complete(
-                                    fullSystem,
-                                    "$cleanCommand\n\nRespond with JSON array ONLY. No other text."
-                                )
-                                retry.getOrNull()?.let { ActionJsonParser.parse(it) }
-                            }
-                        
-                        if (actions == null) {
-                            _state.value = AgentState.Error("Could not parse AI response")
-                            graphifyRepo.logTask(cleanCommand, "failed: parse error", "", 0)
-                            return@fold
-                        }
+
+                        // Execute only the exact action list that passed validation.
+                        val actions = validation.actions
                         
                         _state.value = AgentState.Running("executing ${actions.size} actions...")
                         
-                        executeActions(actions)
-                        
+                        val executed = executeActions(actions)
+                        if (!executed) {
+                            graphifyRepo.logTask(cleanCommand, "failed: action execution", universalAdapter.getProviderName(), latency)
+                            return@fold
+                        }
+
                         graphifyRepo.logTask(
                             command = cleanCommand,
                             result = "success",
                             provider = universalAdapter.getProviderName(),
                             latencyMs = latency
                         )
-                        
+
                         analysisEngine.analyzeLastTask()
-                        
                         _state.value = AgentState.Done("done in ${latency}ms")
                     },
                     onFailure = { error ->
@@ -212,75 +202,71 @@ fun executeTask(cleanCommand: String) {
     
     suspend fun getAIAppCount(): Int = appAnalyzer.getAICount()
 
-    private suspend fun executeActions(actions: List<Action>) {
+    private suspend fun executeActions(actions: List<Action>): Boolean {
         for ((index, action) in actions.withIndex()) {
             _state.value = AgentState.Running("action ${index + 1}/${actions.size}")
-            
-            when (action.action) {
+            val service = JarvisAccessibilityService.instance
+
+            val succeeded = when (action.action) {
                 Action.OPEN_APP -> {
-                    val label = action.label
-                    if (label != null) {
-                        val packageName = findPackageByLabel(label)
-                        if (packageName != null) {
-                            JarvisAccessibilityService.instance?.openAppByPackage(packageName)
-                            graphifyRepo.logAppOpened(packageName, label)
-                        } else {
-                            _state.value = AgentState.Error("App not found: $label")
-                            return
-                        }
+                    val packageName = action.packageName ?: action.label?.let(::findPackageByLabel)
+                    if (packageName == null) {
+                        _state.value = AgentState.Error("App not found: ${action.label ?: "unknown"}")
+                        false
+                    } else {
+                        val opened = service?.openAppByPackage(packageName) == true
+                        if (opened) graphifyRepo.logAppOpened(packageName, action.label ?: packageName)
+                        opened
                     }
                 }
-                Action.TAP -> {
-                    action.text?.let { text ->
-                        JarvisAccessibilityService.instance?.tapByText(text)
-                    }
-                }
-                Action.TYPE -> {
-                    action.value?.let { value ->
-                        JarvisAccessibilityService.instance?.typeText(value)
-                    }
-                }
-                Action.PRESS_BACK -> {
-                    JarvisAccessibilityService.instance?.pressBack()
-                }
-                Action.PRESS_HOME -> {
-                    JarvisAccessibilityService.instance?.pressHome()
-                }
-                Action.PRESS_RECENTS -> {
-                    JarvisAccessibilityService.instance?.pressRecents()
-                }
+                Action.TAP -> service?.tapByText(action.text ?: "") == true
+                Action.TYPE -> service?.typeText(action.value ?: "") == true
+                Action.PRESS_BACK -> service?.pressBack() == true
+                Action.PRESS_HOME -> service?.pressHome() == true
+                Action.PRESS_RECENTS -> service?.pressRecents() == true
                 Action.AI_PROMPT -> {
                     val packageName = action.packageName
                     val prompt = workingMemory.interpolate(action.prompt ?: "")
                     val outputKey = action.outputKey
-                    
-                    if (packageName != null) {
-                        val meta = AIApps.KNOWN_AI_APPS[packageName]
-                        if (meta != null) {
-                            aiAppInteractor.openAIApp(meta)
-                            kotlinx.coroutines.delay(2000)
-                            aiAppInteractor.typePrompt(prompt)
-                            kotlinx.coroutines.delay(1000)
-                            val response = aiAppInteractor.waitForResponse()
-                            if (outputKey != null) {
-                                workingMemory.set(outputKey, response)
-                            }
-                        }
+                    val meta = packageName?.let { AIApps.KNOWN_AI_APPS[it] }
+                    if (meta == null) {
+                        _state.value = AgentState.Error("Unsupported AI app: ${packageName ?: "not specified"}")
+                        false
+                    } else {
+                        aiAppInteractor.openAIApp(meta)
+                        kotlinx.coroutines.delay(2000)
+                        aiAppInteractor.typePrompt(prompt)
+                        kotlinx.coroutines.delay(1000)
+                        val response = aiAppInteractor.waitForResponse()
+                        if (outputKey != null) workingMemory.set(outputKey, response)
+                        response.isNotBlank()
                     }
                 }
                 Action.EXTRACT_TEXT -> {
                     val outputKey = action.outputKey ?: "page_text"
-                    val text = screenReader.extractAllText()
-                    workingMemory.set(outputKey, text)
+                    val extracted = screenReader.extractAllText()
+                    workingMemory.set(outputKey, extracted)
+                    extracted.isNotBlank()
                 }
                 Action.ERROR -> {
                     _state.value = AgentState.Error(action.message ?: "Task failed")
-                    return
+                    return false
+                }
+                else -> {
+                    _state.value = AgentState.Error("Unsupported action: ${action.action}")
+                    false
                 }
             }
-            
-            kotlinx.coroutines.delay(500)
+
+            if (!succeeded) {
+                if (_state.value !is AgentState.Error) {
+                    _state.value = AgentState.Error("Action failed: ${action.action}")
+                }
+                return false
+            }
+            kotlinx.coroutines.delay(350)
         }
+        return true
     }
 
     private fun findPackageByLabel(label: String): String? {
