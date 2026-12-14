@@ -5,7 +5,9 @@ import org.json.JSONException
 import org.json.JSONObject
 
 object LLMResponseValidator {
-    
+
+    private const val MAX_ACTIONS = 12
+
     private val knownActions = setOf(
         // Keep aligned with AgentCore.executeActions.
         "open_app", "tap", "type", "press_back", "press_home",
@@ -59,12 +61,25 @@ object LLMResponseValidator {
                 continue
             }
             
-            actions.add(parseAction(obj))
+            val action = parseAction(obj)
+            val missingField = when (action.action) {
+                Action.OPEN_APP -> if (action.packageName.isNullOrBlank() && action.label.isNullOrBlank()) "package or label" else null
+                Action.TAP -> if (action.text.isNullOrBlank()) "text" else null
+                Action.TYPE -> if (action.value.isNullOrBlank()) "value" else null
+                Action.AI_PROMPT -> if (action.packageName.isNullOrBlank() || action.prompt.isNullOrBlank()) "package and prompt" else null
+                Action.ERROR -> if (action.message.isNullOrBlank()) "message" else null
+                else -> null
+            }
+            if (missingField != null) {
+                errors.add("Item $i missing required field: $missingField")
+                continue
+            }
+            actions.add(action)
         }
-        
-        if (actions.size > 50) {
-            errors.add("Suspiciously long action plan (${actions.size} steps) — capped at 50")
-            return ValidationResult(true, actions.take(50), errors, true)
+
+        if (parsed.length() > MAX_ACTIONS) {
+            errors.add("Action plan exceeds the $MAX_ACTIONS-step safety limit")
+            return ValidationResult(false, emptyList(), errors, false)
         }
         
         return ValidationResult(
