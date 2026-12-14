@@ -25,11 +25,13 @@ import com.openjarvis.graphify.nodes.TaskNode
 import com.openjarvis.ui.dashboard.DashboardScreen
 import com.openjarvis.ui.settings.SettingsScreen
 import com.openjarvis.ui.theme.OpenJarvisTheme
+import kotlinx.coroutines.flow.MutableStateFlow
 
 class MainActivity : ComponentActivity() {
     
     private lateinit var graphifyRepo: GraphifyRepository
     private lateinit var agentCore: AgentCore
+    private val permissionRefresh = MutableStateFlow(0)
     
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -49,8 +51,9 @@ class MainActivity : ComponentActivity() {
                     recentTasks = graphifyRepo.getRecentTasks(10)
                 }
                 
-                val accessibilityEnabled = isAccessibilityServiceEnabled()
-                val overlayEnabled = Settings.canDrawOverlays(this)
+                val permissionRefreshCount by permissionRefresh.collectAsState()
+                val accessibilityEnabled = remember(permissionRefreshCount) { isAccessibilityServiceEnabled() }
+                val overlayEnabled = remember(permissionRefreshCount) { Settings.canDrawOverlays(this) }
                 
                 val agentState by agentCore.state.collectAsState()
                 
@@ -73,6 +76,11 @@ class MainActivity : ComponentActivity() {
         }
     }
     
+    override fun onResume() {
+        super.onResume()
+        permissionRefresh.value = permissionRefresh.value + 1
+    }
+
     private fun isAccessibilityServiceEnabled(): Boolean {
         val enabledServices = Settings.Secure.getString(
             contentResolver,
