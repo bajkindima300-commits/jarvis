@@ -141,13 +141,13 @@ fun FloatingOverlayWidget(
                     isExpanded = false
                     onCollapse()
                 },
-                modifier = modifier
+                modifier = modifier.fillMaxWidth()
             )
         } else {
             CollapsedPill(
                 agentState = agentState,
                 onClick = { isExpanded = true },
-                modifier = modifier
+                modifier = Modifier.width(140.dp).height(48.dp)
             )
         }
     }
