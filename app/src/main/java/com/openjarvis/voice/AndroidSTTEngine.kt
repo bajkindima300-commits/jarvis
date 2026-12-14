@@ -133,7 +133,15 @@ class AndroidSTTEngine(private val context: Context) : STTEngine {
             currentErrorCallback?.invoke("Speech recognizer is still initializing or unavailable")
             return
         }
-        activeRecognizer.startListening(intent)
+        try {
+            activeRecognizer.startListening(intent)
+        } catch (_: SecurityException) {
+            _isListening.value = false
+            currentErrorCallback?.invoke("Microphone permission is not granted. Enable microphone access for Jarvis in Android settings.")
+        } catch (error: IllegalStateException) {
+            _isListening.value = false
+            currentErrorCallback?.invoke(error.message ?: "Speech recognizer is not ready")
+        }
     }
 
     private fun stopListeningEarly() {
