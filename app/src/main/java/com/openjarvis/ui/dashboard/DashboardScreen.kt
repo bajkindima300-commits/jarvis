@@ -49,7 +49,7 @@ fun DashboardScreen(
 ) {
     var recentTasks by remember { mutableStateOf<List<TaskNode>>(emptyList()) }
     var mostUsedApps by remember { mutableStateOf<List<AppNode>>(emptyList()) }
-    var isSystemActive by remember { mutableStateOf(true) }
+    var isSystemActive by remember { mutableStateOf(false) }
     
     var heroAlpha by remember { mutableFloatStateOf(0f) }
     var statsAlpha by remember { mutableFloatStateOf(0f) }
@@ -89,7 +89,13 @@ fun DashboardScreen(
         ) {
             Spacer(modifier = Modifier.height(56.dp))
             
-            HeroSection(isSystemActive = isSystemActive)
+            HeroSection(
+                isSystemActive = isSystemActive,
+                onActivate = {
+                    onStartOverlay()
+                    isSystemActive = true
+                }
+            )
             
             Spacer(modifier = Modifier.height(16.dp))
             
@@ -145,7 +151,7 @@ private fun OrbBackground() {
 }
 
 @Composable
-private fun HeroSection(isSystemActive: Boolean) {
+private fun HeroSection(isSystemActive: Boolean, onActivate: () -> Unit) {
     Column {
         Surface(
             shape = RoundedCornerShape(999.dp),
@@ -203,12 +209,12 @@ private fun HeroSection(isSystemActive: Boolean) {
         
         Spacer(modifier = Modifier.height(16.dp))
         
-        StatusBadge(isActive = isSystemActive)
+        StatusBadge(isActive = isSystemActive, onActivate = onActivate)
     }
 }
 
 @Composable
-private fun StatusBadge(isActive: Boolean) {
+private fun StatusBadge(isActive: Boolean, onActivate: () -> Unit) {
     val infiniteTransition = rememberInfiniteTransition(label = "badge")
     
     val dotScale by infiniteTransition.animateFloat(
@@ -238,6 +244,7 @@ private fun StatusBadge(isActive: Boolean) {
     }
     
     Surface(
+        modifier = Modifier.clickable(enabled = !isActive, onClick = onActivate),
         shape = RoundedCornerShape(999.dp),
         color = bgColor,
         border = androidx.compose.foundation.BorderStroke(1.dp, borderColor)
