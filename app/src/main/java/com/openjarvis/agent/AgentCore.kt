@@ -66,10 +66,9 @@ INSTALLED AI APPS: {AI_APPS}
 RECENT MEMORY CONTEXT: {GRAPHIFY_CONTEXT}
 
 RULES:
-- Always start complex tasks with open_app
-- Add wait_for after open_app to confirm app loaded
-- If screen content is empty or unclear, add read_screen as first action
-- Never assume UI state — always verify with wait_for
+- Start a task with open_app only when a different app is needed.
+- Use extract_text when the current screen must be checked before acting.
+- Never invent button text; use text visible in CURRENT SCREEN CONTENT.
 - Keep action arrays short: 2-8 steps per task
 - Use ai_prompt to delegate complex reasoning to installed AI apps
 - If a task is impossible to do safely, return: [{"action":"error","message":"reason"}]
