@@ -36,11 +36,14 @@ class JarvisAccessibilityService : AccessibilityService() {
         super.onDestroy()
     }
 
-    fun openAppByPackage(packageName: String) {
-        val intent = packageManager.getLaunchIntentForPackage(packageName)
-        if (intent != null) {
+    fun openAppByPackage(packageName: String): Boolean {
+        return try {
+            val intent = packageManager.getLaunchIntentForPackage(packageName) ?: return false
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             startActivity(intent)
+            true
+        } catch (_: Exception) {
+            false
         }
     }
 
@@ -92,9 +95,9 @@ class JarvisAccessibilityService : AccessibilityService() {
         return false
     }
 
-    fun pressBack() = performGlobalAction(GLOBAL_ACTION_BACK)
-    fun pressHome() = performGlobalAction(GLOBAL_ACTION_HOME)
-    fun pressRecents() = performGlobalAction(GLOBAL_ACTION_RECENTS)
+    fun pressBack(): Boolean = performGlobalAction(GLOBAL_ACTION_BACK)
+    fun pressHome(): Boolean = performGlobalAction(GLOBAL_ACTION_HOME)
+    fun pressRecents(): Boolean = performGlobalAction(GLOBAL_ACTION_RECENTS)
 
     private fun findNodeByText(root: AccessibilityNodeInfo, text: String): AccessibilityNodeInfo? {
         val normalizedText = text.lowercase()
