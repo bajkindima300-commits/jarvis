@@ -6,8 +6,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -80,19 +82,9 @@ class ModelManager(private val context: Context) {
 
     fun unloadModel() {
         unloadJob?.cancel()
-        scope.coroutineContext[kotlinx.coroutines.Job]?.let { parent ->
-            unloadJob = kotlinx.coroutines.CoroutineScope(Dispatchers.IO + parent).launch {
-                _state.value = ModelState.Unloading
-                delay(250)
-                _state.value = ModelState.Unloaded
-            }
-        }
-    }
-
-    private fun resetUnloadTimer() {
-        unloadJob?.cancel()
         unloadJob = scope.launch {
-            delay(UNLOAD_TIMEOUT_MS)
+            _state.value = ModelState.Unloading
+            delay(250)
             _state.value = ModelState.Unloaded
         }
     }
