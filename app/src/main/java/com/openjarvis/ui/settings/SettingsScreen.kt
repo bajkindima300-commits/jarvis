@@ -36,6 +36,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openjarvis.llm.UniversalAdapter
 import com.openjarvis.ui.theme.VoidColor
+import com.openjarvis.voice.STTMode
+import com.openjarvis.voice.VoiceManager
 
 @Composable
 fun SettingsScreen(
@@ -45,6 +47,7 @@ fun SettingsScreen(
     initialBaseUrl: String = "",
     initialApiKey: String = "",
     initialModel: String = "llama-3.1-70b-versatile",
+    voiceManager: VoiceManager? = null,
     modifier: Modifier = Modifier
 ) {
     var selectedProvider by remember { mutableStateOf(initialProvider) }
@@ -56,10 +59,14 @@ fun SettingsScreen(
     var showPassword by remember { mutableStateOf(false) }
     var lastSaved by remember { mutableStateOf(0L) }
     var savedVisible by remember { mutableStateOf(false) }
-    var voiceEnabled by remember { mutableStateOf(false) }
-    var speakResults by remember { mutableStateOf(true) }
-    var speechRate by remember { mutableStateOf(1.05f) }
-    var sttMode by remember { mutableStateOf("Push to Talk") }
+    var voiceEnabled by remember { mutableStateOf(voiceManager?.isVoiceEnabled() ?: false) }
+    var speakResults by remember { mutableStateOf(voiceManager?.isSpeakResultsEnabled() ?: true) }
+    var speechRate by remember { mutableStateOf(voiceManager?.getSpeechRate() ?: 1.05f) }
+    var sttMode by remember {
+        mutableStateOf(
+            if (voiceManager?.getSTTMode() == STTMode.AUTO_VAD) "Auto (VAD)" else "Push to Talk"
+        )
+    }
     
     LaunchedEffect(selectedProvider) {
         showBaseUrlField = selectedProvider == "Custom"
@@ -161,7 +168,10 @@ fun SettingsScreen(
                     title = "Voice Assistant",
                     subtitle = "Push to Talk · VAD supported",
                     enabled = voiceEnabled,
-                    onToggle = { voiceEnabled = !voiceEnabled }
+                    onToggle = {
+                        voiceEnabled = !voiceEnabled
+                        voiceManager?.setVoiceEnabled(voiceEnabled)
+                    }
                 )
                 
                 if (voiceEnabled) {
@@ -171,7 +181,10 @@ fun SettingsScreen(
                         title = "Speak Results",
                         subtitle = "Jarvis reads results aloud",
                         enabled = speakResults,
-                        onToggle = { speakResults = !speakResults }
+                        onToggle = {
+                            speakResults = !speakResults
+                            voiceManager?.setSpeakResultsEnabled(speakResults)
+                        }
                     )
                     
                     Spacer(modifier = Modifier.height(8.dp))
@@ -188,6 +201,9 @@ fun SettingsScreen(
                                 .fillMaxWidth()
                                 .clickable { 
                                     sttMode = if (sttMode == "Push to Talk") "Auto (VAD)" else "Push to Talk"
+                                    voiceManager?.setSTTMode(
+                                        if (sttMode == "Auto (VAD)") STTMode.AUTO_VAD else STTMode.PUSH_TO_TALK
+                                    )
                                 }
                                 .padding(16.dp),
                             verticalAlignment = Alignment.CenterVertically
