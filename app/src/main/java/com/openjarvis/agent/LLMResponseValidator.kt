@@ -7,11 +7,9 @@ import org.json.JSONObject
 object LLMResponseValidator {
     
     private val knownActions = setOf(
-        "open_app", "tap", "tap_coords", "long_press", "type",
-        "clear_type", "swipe", "scroll", "press_back", "press_home",
-        "press_recents", "wait_for", "screenshot", "read_screen",
-        "ai_prompt", "mcp_call", "reply_notification",
-        "read_clipboard", "write_clipboard", "highlight_element", "error"
+        // Keep aligned with AgentCore.executeActions.
+        "open_app", "tap", "type", "press_back", "press_home",
+        "press_recents", "ai_prompt", "extract_text", "error"
     )
     
     fun validate(rawResponse: String): ValidationResult {
@@ -70,10 +68,10 @@ object LLMResponseValidator {
         }
         
         return ValidationResult(
-            isValid = actions.isNotEmpty(),
-            actions = actions,
+            isValid = actions.isNotEmpty() && errors.isEmpty(),
+            actions = if (errors.isEmpty()) actions else emptyList(),
             errors = errors,
-            wasRepaired = errors.isNotEmpty() && actions.isNotEmpty()
+            wasRepaired = false
         )
     }
     
