@@ -75,10 +75,9 @@ RULES:
 """.trimIndent()
 
 fun executeTask(cleanCommand: String) {
-        workingMemory = TaskWorkingMemory()
-        
         scope.launch {
             taskMutex.withLock {
+                workingMemory = TaskWorkingMemory()
                 try {
                     val sanitized = PromptSanitizer.sanitize(cleanCommand)
                     when (sanitized) {
