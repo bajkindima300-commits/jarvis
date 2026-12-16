@@ -17,7 +17,7 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationCompat
 import androidx.lifecycle.LifecycleService
-import androidx.lifecycle.ViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.openjarvis.R
 import com.openjarvis.agent.AgentCore
@@ -74,7 +74,7 @@ class OverlayService : LifecycleService() {
         if (overlayView != null) return
 
         val view = ComposeView(this).apply {
-            ViewTreeLifecycleOwner.set(this, this@OverlayService)
+            setViewTreeLifecycleOwner(this@OverlayService)
             setContent {
                 val agentState by agentCore.state.collectAsState()
                 val tasks by recentTasks.collectAsState()
