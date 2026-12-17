@@ -93,19 +93,19 @@ object LLMResponseValidator {
     private fun parseAction(obj: JSONObject): Action {
         return Action(
             action = obj.getString("action"),
-            packageName = obj.optString("package", null).takeIf { it.isNotBlank() },
-            label = obj.optString("label", null).takeIf { it.isNotBlank() },
-            text = obj.optString("text", null).takeIf { it.isNotBlank() },
-            value = obj.optString("value", null).takeIf { it.isNotBlank() },
-            hint = obj.optString("hint", null).takeIf { it.isNotBlank() },
-            direction = obj.optString("direction", null).takeIf { it.isNotBlank() },
+            packageName = obj.optString("package", "").takeIf { it.isNotBlank() },
+            label = obj.optString("label", "").takeIf { it.isNotBlank() },
+            text = obj.optString("text", "").takeIf { it.isNotBlank() },
+            value = obj.optString("value", "").takeIf { it.isNotBlank() },
+            hint = obj.optString("hint", "").takeIf { it.isNotBlank() },
+            direction = obj.optString("direction", "").takeIf { it.isNotBlank() },
             x = if (obj.has("x")) obj.getInt("x") else null,
             y = if (obj.has("y")) obj.getInt("y") else null,
-            distance = obj.optString("distance", null).takeIf { it.isNotBlank() },
+            distance = obj.optString("distance", "").takeIf { it.isNotBlank() },
             timeoutMs = obj.optLong("timeout_ms", 3000L),
-            message = obj.optString("message", null).takeIf { it.isNotBlank() },
-            prompt = obj.optString("prompt", null).takeIf { it.isNotBlank() },
-            outputKey = obj.optString("outputKey", null).takeIf { it.isNotBlank() }
+            message = obj.optString("message", "").takeIf { it.isNotBlank() },
+            prompt = obj.optString("prompt", "").takeIf { it.isNotBlank() },
+            outputKey = obj.optString("outputKey", "").takeIf { it.isNotBlank() }
         )
     }
     
