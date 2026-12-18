@@ -95,6 +95,10 @@ jobs:
 
       - name: Run instrumentation tests on Android ${{ matrix.api-level }} emulator
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # GitHub hosted Linux runners may lack KVM. The emulator otherwise exits
+          # immediately when launched with -accel off; explicitly allow TCG.
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: ${{ matrix.api-level }}
           target: google_apis
