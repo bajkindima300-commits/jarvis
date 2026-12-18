@@ -108,28 +108,16 @@ jobs:
           emulator-boot-timeout: 900
           disable-animations: true
           script: |
-            set -euo pipefail
             mkdir -p qa-diagnostics
-            adb devices -l | tee qa-diagnostics/adb-devices.txt
+            adb devices -l > qa-diagnostics/adb-devices.txt
             adb wait-for-device
-            for attempt in $(seq 1 90); do
-              booted=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
-              if [ "$booted" = "1" ]; then break; fi
-              sleep 5
-            done
             test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
-
             adb install -r universal-apk/jarvis-universal-debug.apk
             adb install -r universal-apk/jarvis-instrumentation.apk
-
-            test_package=$(aapt dump badging universal-apk/jarvis-instrumentation.apk | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
-            runner=$(aapt dump badging universal-apk/jarvis-instrumentation.apk | sed -n "s/^instrumentation: name='\([^']*\)'.*/\1/p")
-            test -n "$test_package"
-            test -n "$runner"
-            adb shell am instrument -w -r "$test_package/$runner" 2>&1 | tee qa-diagnostics/instrumentation.log
-
+            adb shell am instrument -w -r com.openjarvis.test/androidx.test.runner.AndroidJUnitRunner > qa-diagnostics/instrumentation.log 2>&1
+            cat qa-diagnostics/instrumentation.log
+            grep -q "OK (" qa-diagnostics/instrumentation.log
             adb logcat -d -v threadtime > qa-diagnostics/logcat.txt
-            grep -E "FATAL EXCEPTION|AndroidRuntime|Process:|am_crash" qa-diagnostics/logcat.txt | tail -n 100 || true
 
       - name: Upload emulator diagnostics
         if: always()
